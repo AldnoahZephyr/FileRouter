@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>FileRouter</RootNamespace>
+    <AssemblyName>FileRouter</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <!-- 服务器环境统一按 x64 编译；如需 32 位请改为 x86 -->
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 程序图标（原创自绘，由 tools/make_icon.py 生成）：显示在 exe、任务栏、托盘与各窗体左上角 -->
+    <ApplicationIcon>Assets\FileRouter.ico</ApplicationIcon>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>文件路由系统</AssemblyTitle>
+    <Product>FileRouter 文件路由系统</Product>
+    <Company>FileRouter</Company>
+    <!-- 补全文件属性：信息完整的可执行文件不容易被安全软件的启发式规则误报 -->
+    <Description>FileRouter 文件路由系统：按自定义路由规则实时/定时监控源文件变化，自动复制、解压、清理并转发到多个下游目录。</Description>
+    <Copyright>Copyright © FileRouter 2026</Copyright>
+    <!-- 版本号三处保持**统一的四段式**（界面展示由 AppFingerprint.ShortVersion 截到前三段） -->
+    <Version>2.9.16.0</Version>
+    <FileVersion>2.9.16.0</FileVersion>
+    <AssemblyVersion>2.9.16.0</AssemblyVersion>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <!-- 便于在未安装 VS 的机器 / CI 上编译 -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SSH.NET" Version="2023.0.1" />
+    <!-- v2.8.2：FTPS（FTP over TLS）。系统的 FtpWebRequest 只支持「显式」FTPS，
+         现场那台是「隐式」（一连接就 TLS，非标端口常见），只能上这个库。
+         选 52.1.0 是因为它对 net472 目标**零依赖**，不会像别的版本那样拖进一串 BCL 包。 -->
+    <PackageReference Include="FluentFTP" Version="52.1.0" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.118" />
+    <PackageReference Include="NLog" Version="5.2.8" />
+    <PackageReference Include="SharpCompress" Version="0.36.0" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Management" />
+    <!-- v2.8：远程服务器密码用 DPAPI（ProtectedData）加密落库 -->
+    <Reference Include="System.Security" />
+    <!-- v2.7：配置导入导出用 DataContractJsonSerializer（规则 + 任务的 JSON） -->
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 把图标作为内嵌资源打包，运行时供窗体/托盘加载（资源名 FileRouter.Assets.FileRouter.ico） -->
+    <EmbeddedResource Include="Assets\FileRouter.ico" />
+  </ItemGroup>
+
+  <!--
+    SQLite 的原生 interop 只保留 64 位这一份，并**直接放在输出根目录**。
+
+    背景：Stub.System.Data.SQLite.Core 的 targets 会把 x86\x64 两份 interop 按
+    「架构子目录」铺到输出目录，那是为「同一份部署同时携带两种架构」准备的。
+    本项目 PlatformTarget 固定 x64、且从 v2.1 起不再分发 32 位，x86 那份纯冗余；
+    而 System.Data.SQLite 的加载器是**先在应用目录找 SQLite.Interop.dll**、
+    找不到才退到 x64\ 子目录 —— 既然只需要一种架构，放进根目录即可，目录更干净。
+
+    （实测确认：把 x64\ 整体移走、只留根目录一份，程序启动、数据库读写、
+      实时监听全部正常。）
+  -->
+  <Target Name="FlattenSQLiteInterop" AfterTargets="CopySQLiteInteropFiles" Condition="'$(SkipFlattenSQLiteInterop)' != 'true' And '$(OutDir)' != '' And Exists('$(OutDir)x64\SQLite.Interop.dll')">
+    <Move SourceFiles="$(OutDir)x64\SQLite.Interop.dll" DestinationFiles="$(OutDir)SQLite.Interop.dll" OverwriteReadOnlyFiles="true" />
+    <!--
+      注意：这里**不要**再跟一个 <RemoveDir>。
+      MSBuild 的 RemoveDir 走的是递归删目录，在本机的沙箱策略下会被拦下并让整个
+      构建永久挂起（不报错、不超时，实测卡死 4 分钟以上），而 Move 本身完全正常。
+      留下的那个空 x64\ 目录由 tools/package_release.py 的 flatten_interop() 在打包时清掉
+      （打包脚本里的 shutil.rmtree 是可行的，现有 drop_x86() 用的就是它）。
+    -->
+  </Target>
+
+</Project>

@@ -1,0 +1,10 @@
+# 默认按内容自动判断文本/二进制，避免跨平台换行噪音
+* text=auto
+
+# 二进制资源，不做任何换行转换
+*.png binary
+*.jpg binary
+*.ico binary
+*.nupkg binary
+*.db binary
+*.zip binary

@@ -1,0 +1,56 @@
+## 构建输出
+[Bb]in/
+[Oo]bj/
+*.pdb
+*.cache
+
+## 运行期数据（数据库 / 日志 / 临时文件 / 备份中转，全部落在 exe 同目录）
+# 只匹配仓库根目录：源码里的 FileRouter/Data/ 是数据层，不能一并排掉
+/Data/
+/Logs/
+/Temp/
+/Backup/
+
+## 发布包（每次打包生成，不入库）
+*.zip
+
+## 手册产物（由 tools/build_manual.py 从 docs/manual 生成单文件）
+使用手册.html
+
+## Visual Studio / 编辑器
+.vs/
+.vscode/
+*.user
+*.suo
+*.userprefs
+*.swp
+
+## Python 工具
+__pycache__/
+*.pyc
+
+## 测试与开发过程产物
+# 界面自动化与端到端测试的逐次日志（源码入库，日志每次跑都会变）
+tools/acceptance_*.log
+tools/e2e_*.log
+# 开发期截图（手册用图在 docs/manual/images，那是要入库的）
+tools/shots/
+
+## 代码签名私钥（绝不入库；自签名证书用 tools/make_codesign_cert.py 现场生成即可）
+certs/
+*.pfx
+*.p12
+tools/signing/
+
+## 系统垃圾
+Thumbs.db
+desktop.ini
+.DS_Store
+
+## 开发期一次性探针脚本与中间截图（本地保留，不入库）
+tools/_tmp_probe_*.py
+tools/_probe_summary.py
+tools/probe_button_align.py
+tools/shot.png
+tools/shot_release_main.png
+tools/icon_preview.png

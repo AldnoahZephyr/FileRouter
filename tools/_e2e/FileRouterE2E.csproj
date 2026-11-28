@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FileRouter 执行引擎的**一次性端到端验证工程**（v2.3 解压/筛选口径）。
+    它不参与产品构建，只把编译好的 FileRouter.exe 当库引用，直接调用 RuleExecutor 跑真实文件系统。
+    用法（在仓库根 FileRouter/ 下）：
+      dotnet build tools/_e2e/FileRouterE2E.csproj -c Release
+      cp tools/_e2e/bin/FileRouterE2E.exe FileRouter/bin/Release/net48/
+      FileRouter/bin/Release/net48/FileRouterE2E.exe      # 必须在该目录下运行，依赖 DLL 都在那
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>FileRouterE2E</AssemblyName>
+    <RootNamespace>FileRouterE2E</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\</OutputPath>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <NoWarn>1691</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- .NET Framework 下 ZipArchive 在 System.IO.Compression 里，不在 mscorlib -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <!-- 场景 H 要真造 DataGridView 来验「列宽记忆」的保存/还原往返 -->
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="FileRouter">
+      <HintPath>..\..\FileRouter\bin\Release\net48\FileRouter.exe</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- 场景 P 要显式 LogManager.Flush()（NLog 侧 AutoFlush=false，未刷盘的长度看不到） -->
+    <Reference Include="NLog">
+      <HintPath>..\..\FileRouter\bin\Release\net48\NLog.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- 场景 R 直接调 SqliteHelper.ExecuteNonQuery(…) 清日志表，签名里带 SQLiteParameter -->
+    <Reference Include="System.Data.SQLite">
+      <HintPath>..\..\FileRouter\bin\Release\net48\System.Data.SQLite.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

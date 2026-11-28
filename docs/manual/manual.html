@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件路由系统 · 操作手册</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#ffffff; --ink:#1f2937; --ink2:#4b5563; --ink3:#6b7280;
+    --line:#e3e8ef; --line2:#cfd8e3; --accent:#2b6cb0; --accent-bg:#eaf2fb;
+    --warn-bg:#fff8e6; --warn-line:#e6c86e; --ok:#0f766e; --bad:#b42318;
+    --code-bg:#f2f5f9; --radius:8px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.75 "Microsoft YaHei UI","Microsoft YaHei","Segoe UI",-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ---------- 左侧导航 ---------- */
+  .side{
+    position:fixed; top:0; left:0; bottom:0; width:288px; background:var(--panel);
+    border-right:1px solid var(--line); display:flex; flex-direction:column; z-index:20;
+  }
+  .brand{padding:20px 20px 14px; border-bottom:1px solid var(--line)}
+  .brand b{display:block; font-size:17px; letter-spacing:.5px}
+  .brand span{display:block; margin-top:4px; font-size:12px; color:var(--ink3)}
+  .searchbox{padding:12px 16px; border-bottom:1px solid var(--line)}
+  .searchbox input{
+    width:100%; padding:8px 10px; border:1px solid var(--line2); border-radius:6px;
+    font:14px/1.4 inherit; color:var(--ink); background:#fbfcfe; outline:none;
+  }
+  .searchbox input:focus{border-color:var(--accent); background:#fff; box-shadow:0 0 0 3px var(--accent-bg)}
+  .searchbox .tip{margin-top:6px; font-size:12px; color:var(--ink3)}
+  nav{flex:1; overflow:auto; padding:10px 8px 24px}
+  nav a{
+    display:block; padding:5px 12px; margin:1px 0; border-radius:5px;
+    color:var(--ink2); text-decoration:none; font-size:13.5px; line-height:1.5;
+    border-left:3px solid transparent;
+  }
+  nav a:hover{background:#f2f6fb; color:var(--accent)}
+  nav a.lv2{padding-left:26px; font-size:13px; color:var(--ink3)}
+  nav a.active{background:var(--accent-bg); color:var(--accent); border-left-color:var(--accent); font-weight:700}
+  .side-foot{padding:10px 18px; border-top:1px solid var(--line); font-size:12px; color:var(--ink3)}
+
+  /* ---------- 正文 ---------- */
+  main{margin-left:288px; padding:40px 48px 120px; max-width:1180px}
+  h1{font-size:26px; margin:0 0 6px; letter-spacing:.5px}
+  .subtitle{color:var(--ink3); font-size:14px; margin-bottom:26px}
+  h2{
+    font-size:21px; margin:52px 0 14px; padding-bottom:8px; border-bottom:2px solid var(--line2);
+    scroll-margin-top:20px;
+  }
+  h2 .num{color:var(--accent); margin-right:10px; font-weight:800}
+  h3{font-size:16.5px; margin:30px 0 10px; color:#111827; scroll-margin-top:20px}
+  h4{font-size:15px; margin:20px 0 8px; color:var(--ink2)}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0; padding-left:24px}
+  li{margin:5px 0}
+  code{
+    font-family:Consolas,"Courier New",monospace; font-size:13.5px;
+    background:var(--code-bg); padding:1px 5px; border-radius:4px; color:#0b4f8a;
+  }
+  pre{
+    background:var(--code-bg); border:1px solid var(--line); border-radius:6px;
+    padding:12px 14px; overflow:auto; font:13.5px/1.7 Consolas,"Courier New",monospace; color:#0f3d63;
+  }
+  pre code{background:none; padding:0; color:inherit}
+  table{border-collapse:collapse; width:100%; margin:14px 0; font-size:14px}
+  th,td{border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top}
+  th{background:#f7f9fc; font-weight:700; color:#111827}
+  tbody tr:nth-child(even){background:#fbfcfe}
+  .note,.warn,.ok{
+    border-radius:6px; padding:10px 14px; margin:14px 0; font-size:14px;
+    border-left:4px solid var(--line2); background:#f8fafc;
+  }
+  .warn{border-left-color:var(--warn-line); background:var(--warn-bg)}
+  .ok{border-left-color:var(--ok); background:#effaf7}
+  .note b,.warn b,.ok b{margin-right:4px}
+  .kbd{
+    display:inline-block; min-width:22px; text-align:center; padding:1px 6px; margin:0 2px;
+    border:1px solid var(--line2); border-bottom-width:2px; border-radius:4px;
+    background:#fff; font:12.5px/1.6 Consolas,monospace; color:#374151;
+  }
+  .lead{font-size:15.5px; color:var(--ink2)}
+  .chapter{scroll-margin-top:16px}
+  .chapter[hidden]{display:none}
+
+  /* ---------- 流程示意 ---------- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:16px 0}
+  .flow .n{
+    background:var(--accent-bg); border:1px solid #c7dbf2; color:#1d4f80;
+    border-radius:6px; padding:6px 11px; font-size:13.5px;
+  }
+  .flow .a{color:var(--ink3); font-size:13px}
+
+  /* ---------- 插图 ---------- */
+  figure.shot{margin:18px 0 22px}
+  .shot-box{
+    position:relative; height:0; padding-bottom:62.5%;
+    background:#eef2f7; border:1px dashed #a9b8c9; border-radius:8px; overflow:hidden;
+  }
+  .shot-box img{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:contain; object-position:center; background:#fff;
+  }
+  .shot-ph{
+    position:absolute; inset:0; display:flex; flex-direction:column; gap:6px;
+    align-items:center; justify-content:center; text-align:center; padding:16px;
+    color:#55677c; font-size:13.5px;
+  }
+  .shot-ph .badge{
+    position:absolute; top:12px; left:12px; background:#fff; border:1px solid var(--line2);
+    border-radius:20px; padding:2px 10px; font-size:12px; color:#41546a; font-weight:700;
+  }
+  .shot-ph .file{font-family:Consolas,monospace; font-size:13px; color:#28425e; font-weight:700}
+  .shot-ph .size{color:#6b7f95; font-size:12.5px}
+  .shot-ph .hint{
+    margin-top:4px; max-width:78%; color:#7b8ea3; font-size:12.5px; line-height:1.6;
+  }
+  figcaption{margin-top:8px; font-size:13px; color:var(--ink3); text-align:center}
+
+  /* ---------- 其它 ---------- */
+  .badge-inline{
+    display:inline-block; background:var(--accent-bg); color:var(--accent);
+    border-radius:4px; padding:0 6px; font-size:12.5px; font-weight:700;
+  }
+  .to-top{
+    position:fixed; right:26px; bottom:26px; width:42px; height:42px; border-radius:50%;
+    border:1px solid var(--line2); background:#fff; color:var(--ink2); cursor:pointer;
+    font-size:18px; box-shadow:0 4px 12px rgba(15,23,42,.08); display:none;
+  }
+  .to-top:hover{color:var(--accent); border-color:var(--accent)}
+  footer{margin-top:60px; padding-top:18px; border-top:1px solid var(--line); color:var(--ink3); font-size:13px}
+
+  @media (max-width:1100px){
+    .side{position:static; width:auto; height:auto}
+    nav{max-height:280px}
+    main{margin-left:0; padding:24px 20px 80px}
+  }
+  @media print{
+    .side,.to-top{display:none}
+    main{margin:0; max-width:none; padding:0}
+    body{background:#fff}
+    .shot-box{border-style:solid}
+    h2{break-before:page}
+  }
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="brand">
+    <b>文件路由系统</b>
+    <span>操作手册</span>
+  </div>
+  <div class="searchbox">
+    <input id="q" type="search" placeholder="搜索：通配符 / 托盘 / 报错…" autocomplete="off">
+    <div class="tip">按 <span class="kbd">Ctrl</span>+<span class="kbd">K</span> 跳到搜索</div>
+  </div>
+  <nav id="toc"></nav>
+  <div class="side-foot">共 11 章</div>
+</aside>
+
+<main id="doc">
+
+<h1>文件路由系统　操作手册</h1>
+<p class="subtitle">
+  本手册面向系统的日常使用与运维人员，介绍系统的全部功能与操作方法。
+</p>
+
+<div class="note">
+  <b>阅读建议：</b>第一次使用请从第 1 章读起，先弄清「规则」与「任务」两个概念，再按第 3 章的步骤完成一次完整配置。
+  已经在使用的读者可以直接翻到对应章节，或按 <span class="kbd">Ctrl</span>+<span class="kbd">K</span> 搜索关键词。
+</div>
+
+<p id="noHit" hidden style="margin:20px 0;padding:12px 14px;border-radius:6px;background:#fff8e6;border-left:4px solid #e6c86e">
+  没有找到与关键词匹配的章节，请换个说法再试。
+</p>
+
+<!-- ============================================================ 1 -->
+<section class="chapter" id="ch1">
+<h2><span class="num">1</span>系统简介</h2>
+
+<h3>1.1 系统用途</h3>
+<p>
+  文件路由系统用于在多个系统之间自动传递文件。上游系统把文件放到指定目录后，
+  系统按预先配置的规则，把文件复制、解压或搬移到一个或多个下游目录，全程无需人工干预。
+  典型场景包括：行情文件分发、估值数据转发、清算文件归档、报表按期报送等。
+</p>
+<p>
+  系统以桌面程序方式运行，关闭窗口后缩小到托盘区继续工作，可长时间无人值守运行。
+  全部配置与运行记录都保存在软件所在目录中，不依赖外部服务。
+</p>
+
+<h3>1.2 两个基本概念</h3>
+<table>
+  <thead><tr><th style="width:130px">概念</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td><b>规则</b></td><td>回答「文件从哪里来、到哪里去」。一条规则包含源路径、筛选文件清单和一个或多个路由目标。</td></tr>
+    <tr><td><b>任务</b></td><td>回答「什么时候执行哪些规则」。一个任务引用若干条规则，并规定执行时段、监控方式与适用日历。</td></tr>
+  </tbody>
+</table>
+<p>
+  规则只描述路径与去向，不关心时间；任务只关心时间与调度，不关心文件怎么处理。两者通过任务中的「选择规则」关联。
+</p>
+
+<h3>1.3 操作总览</h3>
+<ol>
+  <li>在【规则设置】中新建规则，填写源路径与路由目标；</li>
+  <li>在【任务设置】中新建任务，选择执行时段与日历，并勾选要执行的规则；</li>
+  <li>回到主页确认任务处于「监控中」，此后系统按配置自动执行；</li>
+  <li>在【日志查询】中查看每一次执行的明细与结果。</li>
+</ol>
+</section>
+
+<!-- ============================================================ 2 -->
+<section class="chapter" id="ch2">
+<h2><span class="num">2</span>启动与退出</h2>
+
+<h3>2.1 启动</h3>
+<p>双击软件目录中的 <code>FileRouter.exe</code> 启动。程序启动后会自动读取已有配置并开始监控；首次使用时先按第 3 章以后的说明完成配置。</p>
+
+<h3>2.2 最小化与退出</h3>
+<p>
+  主窗口右上角的 <span class="kbd">×</span> 只是把窗口<b>最小化到托盘区</b>，程序仍在后台按配置执行。
+  只有通过菜单【系统】→【退出系统】，或在托盘图标右键菜单中选择【退出系统】，程序才会真正关闭。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:71.11%">
+    <div class="shot-ph">
+      <span class="badge">图 2-1</span>
+      <span class="file">02-托盘与系统菜单.png</span>
+    </div>
+    <img src="images/02-托盘与系统菜单.png" alt="系统菜单" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 2-1　【系统】下拉菜单与托盘右键菜单</figcaption>
+</figure>
+<div class="note">
+  <b>关闭窗口后程序还在运行，这是正常现象。</b>托盘图标的悬停提示会显示当前状态是「监控运行中」还是「监控已停止」。
+</div>
+
+<h3>2.3 单实例运行</h3>
+<p>
+  同一台机器上程序只允许运行一份。重复双击 exe 不会打开第二个窗口，
+  以避免同一批源文件被两个程序各处理一次。
+</p>
+</section>
+
+<!-- ============================================================ 3 -->
+<section class="chapter" id="ch3">
+<h2><span class="num">3</span>主页：监控任务列表</h2>
+
+<h3>3.1 界面组成</h3>
+<p>主页自上而下分为三个区域：<b>工具条</b>（当前业务日期、监控状态、执行按钮）、<b>监控任务列表</b>（树状）与<b>控制台</b>（实时运行记录）。</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 3-1</span>
+      <span class="file">01-主界面总览.png</span>
+    </div>
+    <img src="images/01-主界面总览.png" alt="主界面总览" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 3-1　主页：任务树（展开状态）与控制台</figcaption>
+</figure>
+
+<h3>3.2 任务树的阅读方式</h3>
+<p>
+  树中每个任务占一行，任务下方缩进显示它引用的规则。任务行的格式为：
+  <code>任务名　【日历/时段/明细｜时间范围｜监控方式】　状态</code>。
+  勾选任务会同时勾选它下面的全部规则；只勾选某条规则则只执行这一条。
+</p>
+<table>
+  <thead><tr><th style="width:150px">状态显示</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>监控中（绿色）</td><td>任务正在按配置运行，满足条件即执行。</td></tr>
+    <tr><td>已停止</td><td>任务被停用，或监控已整体停止。</td></tr>
+    <tr><td>等待开始</td><td>当前时间未到任务设置的开始时间。</td></tr>
+    <tr><td>已跳过（已超过结束时间）</td><td>当天的时段已过，本轮不再执行，属正常现象。</td></tr>
+  </tbody>
+</table>
+
+<h3>3.3 展开与分组</h3>
+<p>工具条上的【全部展开】【全部收缩】用于一次展开或收起整棵树。</p>
+<p>
+  在【参数设置 → 通用】中开启「按分组展示」后，任务按分组名归拢显示，便于任务较多时查找。
+  组内全部任务都已超过结束时间时，该组自动排到列表末尾。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 3-2</span>
+      <span class="file">11-主页分组视图.png</span>
+    </div>
+    <img src="images/11-主页分组视图.png" alt="主页分组视图" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 3-2　按分组展示的任务列表</figcaption>
+</figure>
+
+<h3>3.4 只读浏览</h3>
+<p>
+  双击树中的任务或规则节点，会以<b>只读方式</b>打开对应的完整配置，标题注明「只读」。
+  路径中的日期通配符已按当前业务日期替换成实际日期，方便核对目录是否正确。此窗口内不能修改任何内容。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:85.71%">
+    <div class="shot-ph">
+      <span class="badge">图 3-3</span>
+      <span class="file">10-只读浏览任务.png</span>
+    </div>
+    <img src="images/10-只读浏览任务.png" alt="只读浏览任务" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 3-3　双击任务打开的只读浏览窗口</figcaption>
+</figure>
+
+<h3>3.5 手动执行</h3>
+<p>
+  在【参数设置 → 通用】中开启「主页任务列表可手动执行」后，工具条右侧出现【执行】按钮。
+  勾选要执行的任务或规则，点【执行】，系统先弹出确认清单，确认后立即按当前业务日期执行一次，
+  <b>不受任务时段限制</b>。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:52.43%">
+    <div class="shot-ph">
+      <span class="badge">图 3-4</span>
+      <span class="file">12-手动执行确认.png</span>
+    </div>
+    <img src="images/12-手动执行确认.png" alt="手动执行确认" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 3-4　手动执行确认清单</figcaption>
+</figure>
+<div class="note">
+  手动执行与自动执行走同一套处理流程，执行结果同样记入【日志查询】。
+  配了「业务日期偏移」的任务，手动执行时同样先按偏移换算日期。
+</div>
+
+<h3>3.6 控制台</h3>
+<p>
+  控制台实时滚动显示程序的运行记录：任务启停、每次执行的文件明细与结果。
+  在控制台上点右键，可以<b>全选</b>、<b>复制</b>或<b>清空控制台</b>；清空只影响显示，不影响日志记录。
+  是否在主页显示控制台，可在【参数设置 → 通用】中调整。
+</p>
+</section>
+
+<!-- ============================================================ 4 -->
+<section class="chapter" id="ch4">
+<h2><span class="num">4</span>规则设置</h2>
+
+<h3>4.1 规则列表</h3>
+<p>
+  菜单【规则设置】打开规则列表。顶部可按分类、规则名称与状态筛选；
+  工具条提供新建、复制、修改、启用、停用、删除与刷新。
+  「复制规则」会复制源路径、筛选文件与全部路由目标，只需再改名即可快速建立相似的规则。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 4-1</span>
+      <span class="file">03-规则设置列表.png</span>
+    </div>
+    <img src="images/03-规则设置列表.png" alt="规则设置列表" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 4-1　规则设置列表</figcaption>
+</figure>
+
+<h3>4.2 基本信息与源路径</h3>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:31.9%">
+    <div class="shot-ph">
+      <span class="badge">图 4-2</span>
+      <span class="file">04-规则编辑-基本信息.png</span>
+    </div>
+    <img src="images/04-规则编辑-基本信息.png" alt="规则编辑：基本信息" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 4-2　规则编辑：基本信息</figcaption>
+</figure>
+<table>
+  <thead><tr><th style="width:130px">字段</th><th>填写说明</th></tr></thead>
+  <tbody>
+    <tr><td>分类一 / 分类二</td><td>用于列表筛选与排序的自由分类，如「行情 / 日终」。可留空。</td></tr>
+    <tr><td>规则名称</td><td>必填，不允许与既有规则重名。</td></tr>
+    <tr><td>类型</td><td><b>文件夹</b>：源路径是一个目录，处理其中的文件；<b>文件</b>：源路径直接指向单个文件。</td></tr>
+    <tr><td>服务器</td><td>「本地」表示路径在本机或共享盘；选择已在【远程服务器】中登记的服务器后，源路径只填相对该服务器根路径的部分。</td></tr>
+    <tr><td>源文件路径</td><td>必填。文件夹类型填目录；可用 <code>*</code> 通配符与日期占位符（见 4.5）。</td></tr>
+    <tr><td>备注</td><td>用途说明，建议写明上下游系统与联系人。</td></tr>
+    <tr><td>状态</td><td>停用后规则不再被执行，但配置保留。</td></tr>
+  </tbody>
+</table>
+
+<h3>4.3 筛选文件</h3>
+<p>
+  「文件列表」决定源目录中<b>哪些文件</b>会被处理：支持 <code>*</code> 通配符；
+  「保留原文件」选「否」时，该类文件会被直接剪切到目标目录（源目录不再保留）。
+  列表留空表示复制整个文件夹内容（含子目录结构）。
+</p>
+
+<h3>4.4 路由目标</h3>
+<p>同一条规则可以配置多个路由目标，按名称区分，同一规则内不允许重名。每个目标可单独设置：</p>
+<table>
+  <thead><tr><th style="width:130px">设置</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>是否解压</td><td>源文件是压缩包时，先解压再写入目标目录。</td></tr>
+    <tr><td>保留压缩包</td><td>配合「解压」使用：决定压缩包本身是否也复制过去。</td></tr>
+    <tr><td>筛选方式</td><td><b>排除文件</b>：命中的文件不写入该目标；<b>保留文件</b>：只写入命中的文件。</td></tr>
+    <tr><td>筛选文件</td><td>供筛选方式匹配的文件名清单，支持通配符。</td></tr>
+  </tbody>
+</table>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:54.71%">
+    <div class="shot-ph">
+      <span class="badge">图 4-3</span>
+      <span class="file">05-规则编辑-路由与筛选.png</span>
+    </div>
+    <img src="images/05-规则编辑-路由与筛选.png" alt="规则编辑：路由与筛选" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 4-3　规则编辑：筛选文件与路由设置</figcaption>
+</figure>
+<div class="note">
+  处理过程遵循「先判定、后写入」：先按上述条件确定本次要写的文件清单，再落盘。
+  执行阶段不会删除目标目录中已有的文件；需要腾挪源文件时也只做「移动」，不做删除。
+</div>
+
+<h3>4.5 日期占位符</h3>
+<p>
+  源路径与文件名中可以写日期占位符，执行时按<b>业务日期</b>替换成实际值。
+  写法与常用格式：
+</p>
+<table>
+  <thead><tr><th style="width:220px">写法</th><th>替换结果（以 2026-10-26 为例）</th></tr></thead>
+  <tbody>
+    <tr><td><code>[yyyyMMdd]</code></td><td>20261026</td></tr>
+    <tr><td><code>[yyyy-MM-dd]</code></td><td>2026-10-26</td></tr>
+    <tr><td><code>[yyyyMM]</code></td><td>202610</td></tr>
+    <tr><td><code>[Add]</code></td><td>3 位月日码：1～9 月为「1」～「9」，10～12 月为「a」「b」「c」，日取两位数字</td></tr>
+  </tbody>
+</table>
+<p>
+  占位符只认中括号内的日期格式字符，像 <code>[backup]</code> 这类普通目录名不会被误替换。
+  实际替换用的日期是「业务日期」再叠加任务的「业务日期偏移」，见 6.3。
+</p>
+</section>
+
+<!-- ============================================================ 5 -->
+<section class="chapter" id="ch5">
+<h2><span class="num">5</span>远程服务器</h2>
+
+<h3>5.1 用途与支持类型</h3>
+<p>
+  当源文件位于远端主机时，先在【设置 → 远程服务器】中登记连接信息，再到规则中引用。
+  支持以下类型：
+</p>
+<table>
+  <thead><tr><th style="width:170px">类型</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>Windows 共享（SMB）</td><td>路径形如共享目录，默认端口 445。</td></tr>
+    <tr><td>FTP</td><td>明文传输，默认端口 21。</td></tr>
+    <tr><td>SFTP</td><td>基于 SSH 的文件传输，默认端口 22。</td></tr>
+    <tr><td>FTPS</td><td>整条连接使用 TLS 加密的 FTP，分「显式」与「隐式」两种，默认端口分别为 21 与 990。</td></tr>
+  </tbody>
+</table>
+
+<h3>5.2 新增与修改</h3>
+<p>
+  「名称」必填且不允许重复；同一「类型 + 主机 + 端口 + 账户」组合也只能登记一份。
+  「密码」保存后以加密形式存放，界面上只显示掩码。
+  FTPS 类型需要选择加密方式：<b>显式</b>（先明文连接再升级为 TLS）或<b>隐式</b>（连接即 TLS）。
+  端口留空时按类型默认值处理。
+</p>
+
+<h3>5.3 校验连接</h3>
+<p>
+  列表页的【校验连接】用<b>当前填写的内容</b>直接连一次远端，不要求先保存，便于在保存前发现地址、
+  账号或加密方式配置错误。连接失败时会给出行内原因说明，例如「不是隐式加密端口，请把加密方式改成显式」。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 5-1</span>
+      <span class="file">06-远程服务器.png</span>
+    </div>
+    <img src="images/06-远程服务器.png" alt="远程服务器列表" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 5-1　远程服务器列表</figcaption>
+</figure>
+<div class="note">
+  正在被任务引用的远程服务器不能删除；先在任务中移除引用，再删除服务器。
+</div>
+</section>
+
+<!-- ============================================================ 6 -->
+<section class="chapter" id="ch6">
+<h2><span class="num">6</span>任务设置</h2>
+
+<h3>6.1 任务列表</h3>
+<p>
+  菜单【任务设置】打开任务列表，可按分组、任务名称与状态筛选；
+  工具条提供新建、复制、修改、启用、停用、删除与刷新。
+  列表中的「规则数」显示该任务引用的规则条数，「当前运行状态」与主页一致。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 6-1</span>
+      <span class="file">07-任务设置列表.png</span>
+    </div>
+    <img src="images/07-任务设置列表.png" alt="任务设置列表" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 6-1　任务设置列表</figcaption>
+</figure>
+
+<h3>6.2 任务字段</h3>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:88.25%">
+    <div class="shot-ph">
+      <span class="badge">图 6-2</span>
+      <span class="file">08-任务编辑.png</span>
+    </div>
+    <img src="images/08-任务编辑.png" alt="任务编辑" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 6-2　任务编辑窗口</figcaption>
+</figure>
+<table>
+  <thead><tr><th style="width:150px">字段</th><th>填写说明</th></tr></thead>
+  <tbody>
+    <tr><td>任务名称</td><td>必填，不允许与既有任务重名。</td></tr>
+    <tr><td>分组</td><td>用于主页与列表归类显示；分组名可自由填写。</td></tr>
+    <tr><td>监控方式</td><td><b>实时</b>：目录一有变化立即处理；<b>定时扫描</b>：按设定的间隔周期性检查一次。</td></tr>
+    <tr><td>日历</td><td>必填。决定「工作日」如何判定，以及跨日补跑的日期依据；可选「交易所」或「银行间」。</td></tr>
+    <tr><td>监控时段</td><td>每天 / 每周指定星期几 / 每月指定日期。「时段明细」为「工作日」时按所选日历判定。</td></tr>
+    <tr><td>开始 / 结束时间</td><td>每日执行时段。超出时段的任务显示「已跳过」；手动执行不受此时段限制。</td></tr>
+    <tr><td>定时扫描间隔</td><td>仅定时方式有效，单位秒。</td></tr>
+    <tr><td>自动执行</td><td>「监控开启时自动执行」：开始监控或到达开始时间时先跑一轮；「监控结束时自动执行」：时段结束时再补跑一轮。</td></tr>
+    <tr><td>业务日期偏移</td><td>把业务日期向前或向后调整若干天，见 6.3。</td></tr>
+    <tr><td>启动状态</td><td>停用后任务不再自动执行，配置保留。</td></tr>
+    <tr><td>备注</td><td>用途说明。</td></tr>
+  </tbody>
+</table>
+
+<h3>6.3 业务日期偏移</h3>
+<p>
+  有些上游目录以「上一天」命名，例如 27 日凌晨处理 26 日的数据。
+  把偏移设为「-1 个自然日」（或按日历的「-1 个工作日」）后，
+  系统会用「业务日期 + 偏移」去替换规则路径与筛选文件中的日期占位符，
+  保证取到的目录与实际要处理的数据日期一致。
+</p>
+
+<h3>6.4 选择规则</h3>
+<p>
+  在任务编辑窗口点【选择规则】，弹出的列表中勾选本任务要执行的规则；
+  支持按分类与关键字过滤，顶部实时显示已选数量。保存任务后，已选规则显示在下方的规则列表中。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:69.27%">
+    <div class="shot-ph">
+      <span class="badge">图 6-3</span>
+      <span class="file">09-选择规则.png</span>
+    </div>
+    <img src="images/09-选择规则.png" alt="选择规则" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 6-3　选择规则窗口</figcaption>
+</figure>
+<div class="note">
+  使用「复制任务」建立相似任务时，任务的全部字段（含日历与已选规则）都会一并复制，
+  只需改名并调整差异项。
+</div>
+</section>
+
+<!-- ============================================================ 7 -->
+<section class="chapter" id="ch7">
+<h2><span class="num">7</span>日历设置</h2>
+
+<h3>7.1 两套日历</h3>
+<p>
+  系统内置「交易所」与「银行间」两套工作日历，各自独立维护。
+  日历决定两件事：任务的「时段明细 = 工作日」时哪些天执行；按「工作日」计算业务日期偏移时跳过哪些天。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 7-1</span>
+      <span class="file">13-日历设置.png</span>
+    </div>
+    <img src="images/13-日历设置.png" alt="日历设置" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 7-1　日历设置页面</figcaption>
+</figure>
+
+<h3>7.2 维护方式</h3>
+<ul>
+  <li>左侧选择要维护的日历，右侧按年显示十二个月的月历；</li>
+  <li>单击某一天可在「工作日 / 节假日」之间切换，改动会即时保存并显示「有 N 处未保存」之外的提示；</li>
+  <li>当年日历缺失的日期，系统在启动与跨年时自动补齐为默认值，再由使用人员按当年假期安排修正。</li>
+</ul>
+
+<h3>7.3 两套日历对照</h3>
+<p>
+  点【仅看差异】后，两套日历不一致的日期以浅色底标出，便于核对差异；
+  【从另一套同步】可把另一套日历指定月份的设置复制过来，再对差异日期单独调整。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 7-2</span>
+      <span class="file">14-日历仅看差异.png</span>
+    </div>
+    <img src="images/14-日历仅看差异.png" alt="日历仅看差异" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 7-2　仅看两套日历的差异日期</figcaption>
+</figure>
+</section>
+
+<!-- ============================================================ 8 -->
+<section class="chapter" id="ch8">
+<h2><span class="num">8</span>日志查询</h2>
+
+<h3>8.1 查询条件</h3>
+<p>
+  菜单【日志查询】打开日志页。最前面的下拉用于选择日期口径：
+  <b>业务日期</b>（日志所属的业务日，已叠加任务偏移）或<b>执行时间</b>（实际执行时刻，精确到秒）。
+  其余条件包括任务名称、规则名称与执行来源；点【刷新】按当前条件重新查询，<span class="kbd">F5</span> 同效。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 8-1</span>
+      <span class="file">15-日志查询-业务日期.png</span>
+    </div>
+    <img src="images/15-日志查询-业务日期.png" alt="日志查询" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 8-1　按业务日期查询</figcaption>
+</figure>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 8-2</span>
+      <span class="file">16-日志查询-执行时间.png</span>
+    </div>
+    <img src="images/16-日志查询-执行时间.png" alt="按执行时间查询" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 8-2　按执行时间查询，起止时间精确到秒</figcaption>
+</figure>
+
+<h3>8.2 执行明细</h3>
+<p>
+  列表最右侧的「耗时」列记录了每一次规则执行所花费的时间（含远程下载与回写，一秒内显示毫秒、其余显示到百分之一秒）。
+  双击任一记录可查看本次执行的完整明细：顶部为业务日期、任务、规则、来源、时间与<b>本次耗时</b>，
+  正文是每个文件「从哪复制到哪」、大小，以及「未匹配到文件」「已过滤」等说明。
+  说明文字列在动作之后，自上而下即执行顺序。
+</p>
+<div class="note">
+  <b>文件很多的时候：</b>一条规则处理成千上万个文件时，每个文件的处理结果都完整记在这条明细里。
+  运行日志（<code>Logs</code> 目录）只记录规则级的开始与结束、以及失败信息，不逐文件记录 ——
+  逐文件写运行日志会让日志文件迅速膨胀，也会拖慢界面响应。需要核对某个文件时请到这里查。
+</div>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:66.87%">
+    <div class="shot-ph">
+      <span class="badge">图 8-3</span>
+      <span class="file">17-日志明细.png</span>
+    </div>
+    <img src="images/17-日志明细.png" alt="日志明细" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 8-3　执行内容明细</figcaption>
+</figure>
+
+<h3>8.3 按任务汇总</h3>
+<p>
+  点【按任务汇总】，把当前查询范围内的日志按任务聚合为一行：执行次数、成功与失败文件数一目了然，
+  便于快速定位哪项任务出了问题。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:66.85%">
+    <div class="shot-ph">
+      <span class="badge">图 8-4</span>
+      <span class="file">18-任务汇总.png</span>
+    </div>
+    <img src="images/18-任务汇总.png" alt="任务汇总" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 8-4　按任务汇总</figcaption>
+</figure>
+
+<h3>8.4 导出 CSV</h3>
+<p>
+  点【导出 CSV】把<b>当前查询条件与排序下</b>的全部记录（不受分页限制）导出为 CSV 文件，
+  默认文件名形如 <code>路由日志_20261026143000.csv</code>。
+  文件采用 GBK 编码并用「日志ID」作为首列表头，Windows 版 Excel 双击即可直接打开，无需导入向导。
+</p>
+<div class="note">
+  <b>列说明：</b>日志ID、业务日期、任务名称、规则名称、执行来源、执行内容、执行时间、耗时。
+  「执行来源」用于区分这次执行是定时扫描、实时触发、手动执行还是任务启停时的自动补跑；
+  「耗时」是这一次规则执行从开始到结束所花的时间。
+</div>
+</section>
+
+<!-- ============================================================ 9 -->
+<section class="chapter" id="ch9">
+<h2><span class="num">9</span>参数设置</h2>
+<p>菜单【设置 → 参数设置】分「通用」「日志」「安全」三个页签，改动后点【保存】生效。</p>
+
+<h3>9.1 通用</h3>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 9-1</span>
+      <span class="file">19-设置-通用.png</span>
+    </div>
+    <img src="images/19-设置-通用.png" alt="参数设置：通用" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 9-1　参数设置 · 通用</figcaption>
+</figure>
+<table>
+  <thead><tr><th style="width:250px">设置项</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>主页展示控制台</td><td>关闭后主页只显示任务列表，界面更紧凑。</td></tr>
+    <tr><td>主页展示监控按钮</td><td>在主页工具条上显示「开始监控 / 停止监控」按钮。</td></tr>
+    <tr><td>按分组展示主页任务</td><td>任务树按分组名归拢，见 3.3。</td></tr>
+    <tr><td>主页任务列表可手动执行</td><td>显示勾选列与【执行】按钮，见 3.5。</td></tr>
+    <tr><td>启用定时自动退出/重启</td><td>开启后，每天到达设定时点，程序停止监控并执行所选动作（自动退出，或退出后自动重新启动）。适合安排在凌晨无人的时段做例行回收。</td></tr>
+    <tr><td>时间 / 动作</td><td>触发时点精确到秒；动作可选「自动退出」或「自动重启」。时点不能与任何<b>启用中</b>任务的运行区间重叠，重叠时无法保存。自动重启后会保持重启前的界面形态：原来显示主界面就仍显示主界面，原来最小化就仍是最小化，原来隐藏在托盘就仍然隐藏在托盘。</td></tr>
+  </tbody>
+</table>
+<div class="note">
+  <b>与任务运行区间互斥：</b>定时退出/重启会中断正在执行的路由，所以设定时点必须避开任务的运行区间。
+  保存本设置时会检查全部启用中的任务；反过来，新增或修改任务时，运行区间若压住该时点，任务也无法保存。
+  两处校验口径一致，先调整一侧再保存另一侧即可。重启时程序会等旧进程完全退出后再启动新进程，日志中会记录触发过程。
+</div>
+
+<h3>9.2 日志</h3>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 9-2</span>
+      <span class="file">20-设置-日志.png</span>
+    </div>
+    <img src="images/20-设置-日志.png" alt="参数设置：日志" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 9-2　参数设置 · 日志</figcaption>
+</figure>
+<table>
+  <thead><tr><th style="width:250px">设置项</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>日志文件保留天数</td><td>运行日志（文本文件）超过该天数的自动清理。</td></tr>
+    <tr><td>日志库保留天数</td><td>日志查询中的记录超过该天数的自动清理。</td></tr>
+    <tr><td>单个日志文件大小上限</td><td>超过上限后自动另起新文件，文件名按序号递增。</td></tr>
+  </tbody>
+</table>
+<p>日志文件保存在软件目录的 <code>Logs</code> 文件夹中，按日期命名，可直接用文本编辑器查看。</p>
+
+<h3>9.3 安全</h3>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:62.5%">
+    <div class="shot-ph">
+      <span class="badge">图 9-3</span>
+      <span class="file">21-设置-安全.png</span>
+    </div>
+    <img src="images/21-设置-安全.png" alt="参数设置：安全" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 9-3　参数设置 · 安全</figcaption>
+</figure>
+<table>
+  <thead><tr><th style="width:250px">设置项</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>删除/移动时进入回收站</td><td>开启后，被移动出源目录的文件删除时先进回收站，降低误操作风险。</td></tr>
+    <tr><td>删除/移动节流</td><td>大批量删除或移动时按批次间隔执行，避免短时间占满磁盘 IO。</td></tr>
+    <tr><td>查看程序指纹</td><td>显示程序路径、发布者与文件校验值，供向安全管理员申请加入白名单时使用。</td></tr>
+  </tbody>
+</table>
+</section>
+
+<!-- ============================================================ 10 -->
+<section class="chapter" id="ch10">
+<h2><span class="num">10</span>常见问题</h2>
+
+<h3>10.1 文件没有被转发，先查这几处</h3>
+<ol>
+  <li><b>任务是否在运行。</b>主页任务状态应显示「监控中」；停用或未到时段的任务不会执行。</li>
+  <li><b>时段是否已过。</b>状态显示「已跳过（已超过结束时间）」时，可临时用手动执行验证配置。</li>
+  <li><b>路径与日期是否对得上。</b>在主页双击规则做只读浏览，检查日期占位符替换后的实际路径是否存在。</li>
+  <li><b>筛选文件是否匹配。</b>日志中「未匹配到文件[*.xml]」表示源目录存在、但没有文件名能匹配该通配符。</li>
+  <li><b>日历是否正确。</b>「工作日」时段与按工作日计算的偏移都依赖日历，检查日历设置是否已按当年安排修正。</li>
+</ol>
+
+<h3>10.2 日志里的常用词</h3>
+<table>
+  <thead><tr><th style="width:220px">提示</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>复制了：A → B</td><td>文件已从源目录写入目标目录。</td></tr>
+    <tr><td>未匹配到文件[x]（源目录：…）</td><td>源目录存在，但没有文件名匹配通配符 x。</td></tr>
+    <tr><td>源文件不存在：…</td><td>执行时路径尚不存在，本轮跳过。</td></tr>
+    <tr><td>已过滤 / 排除</td><td>文件被该路由的筛选条件排除，未写入该目标。</td></tr>
+    <tr><td>已跳过（已超过结束时间）</td><td>任务当日时段已过，本轮不执行，属正常。</td></tr>
+    <tr><td>监听目录不存在，暂不挂实时监听</td><td>源目录尚未创建；目录出现后自动纳入实时监控，无需重启。</td></tr>
+    <tr><td>已改为监听最近存在的上级目录</td><td>源目录暂时不存在时，先监听其上级目录，源目录出现后自动切回。</td></tr>
+  </tbody>
+</table>
+
+<h3>10.3 其他常见问题</h3>
+<table>
+  <thead><tr><th style="width:280px">现象</th><th>处理</th></tr></thead>
+  <tbody>
+    <tr><td>点了窗口的 × 但程序好像没关</td><td>× 是最小化到托盘。确要退出，用菜单【系统】→【退出系统】或托盘右键菜单。</td></tr>
+    <tr><td>导出的 CSV 用 Excel 打开提示编码或格式异常</td><td>本系统导出的 CSV 为 GBK 编码、首列为「日志ID」，Excel 双击即可打开；若使用其他工具读取，请按 GBK 解码。</td></tr>
+    <tr><td>远程服务器连接失败</td><td>用【校验连接】按当前填写内容直接试连，按提示核对主机、端口、账户与 FTPS 加密方式。</td></tr>
+    <tr><td>两个任务的执行时间撞在一起</td><td>属于正常并发；如需错峰，调整两个任务的时段或扫描间隔。</td></tr>
+    <tr><td>杀毒软件提示未知发布者</td><td>程序已带数字签名。如有拦截，把安装目录加入白名单；指纹信息可在【参数设置 → 安全】中查看。</td></tr>
+  </tbody>
+</table>
+</section>
+
+<!-- ============================================================ 11 -->
+<section class="chapter" id="ch11">
+<h2><span class="num">11</span>快捷键与帮助</h2>
+
+<h3>11.1 快捷键</h3>
+<table>
+  <thead><tr><th style="width:180px">快捷键</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><span class="kbd">Alt</span>+<span class="kbd">Y</span></td><td>打开【系统】菜单（开始 / 停止监控、最小化到托盘、退出系统）</td></tr>
+    <tr><td><span class="kbd">Alt</span>+<span class="kbd">R</span> / <span class="kbd">T</span> / <span class="kbd">L</span></td><td>规则设置 / 任务设置 / 日志查询</td></tr>
+    <tr><td><span class="kbd">Alt</span>+<span class="kbd">S</span></td><td>打开【设置】菜单（再按 P / D / M 进入对应页面）</td></tr>
+    <tr><td><span class="kbd">Alt</span>+<span class="kbd">P</span> / <span class="kbd">D</span> / <span class="kbd">M</span></td><td>参数设置 / 日历设置 / 远程服务器</td></tr>
+    <tr><td><span class="kbd">Alt</span>+<span class="kbd">A</span></td><td>打开【关于】窗口</td></tr>
+    <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">W</span></td><td>关闭当前标签页（主页不可关闭）</td></tr>
+    <tr><td><span class="kbd">F5</span></td><td>日志查询页刷新</td></tr>
+  </tbody>
+</table>
+
+<h3>11.2 关于窗口与帮助</h3>
+<p>
+  菜单【关于】打开关于窗口，其中显示软件的主要功能说明；窗口右下角的【帮助】按钮
+  使用系统默认浏览器打开本手册。手册与程序位于同一目录，随软件一同提供。
+</p>
+<figure class="shot">
+  <div class="shot-box" style="padding-bottom:56.42%">
+    <div class="shot-ph">
+      <span class="badge">图 11-1</span>
+      <span class="file">22-帮助与关于.png</span>
+    </div>
+    <img src="images/22-帮助与关于.png" alt="帮助与关于" onerror="this.style.display='none'">
+  </div>
+  <figcaption>图 11-1　【关于】窗口，右下角为【帮助】按钮</figcaption>
+</figure>
+
+<h3>11.3 页面通用操作</h3>
+<table>
+  <thead><tr><th style="width:180px">操作</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>标签页</td><td>主页固定显示；其余页面以标签页形式打开，点标签上的 × 关闭。</td></tr>
+    <tr><td>重复打开同一页面</td><td>只会切换回已打开的那个页面，不会开出第二份。</td></tr>
+    <tr><td>未保存离开</td><td>编辑页有未保存的改动时会先提示，可选择留在页面继续编辑。</td></tr>
+    <tr><td>列表排序与筛选</td><td>点列头排序；顶部的筛选条件组合使用，点【重置】恢复默认。</td></tr>
+  </tbody>
+</table>
+</section>
+
+<footer>
+  文件路由系统 · 操作手册
+</footer>
+</section>
+
+
+<button class="to-top" id="toTop" title="回到顶部">↑</button>
+
+<script>
+(function () {
+  var doc = document.getElementById('doc');
+  var toc = document.getElementById('toc');
+  var q = document.getElementById('q');
+  var heads = doc.querySelectorAll('h2, h3');
+
+  // ---- 生成左侧目录 ----
+  // h2 的编号在 <span class="num"> 里，直接取 textContent 会粘成「1认识这套系统」，
+  // 所以单独拼一下编号；h3 的编号（1.1）本来就在正文里，原样用。
+  function labelOf(h) {
+    var num = h.querySelector('.num');
+    var text = h.textContent.trim();
+    if (!num) return text;
+    var n = num.textContent.trim();
+    return n + '\u3000' + text.substring(n.length).trim();
+  }
+
+  var links = [];
+  for (var i = 0; i < heads.length; i++) {
+    var h = heads[i];
+    if (!h.id) h.id = 'auto-' + i;
+    var a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = labelOf(h);
+    if (h.tagName === 'H3') a.className = 'lv2';
+    a.setAttribute('data-target', h.id);
+    toc.appendChild(a);
+    links.push(a);
+  }
+
+  // ---- 滚动高亮 ----
+  function syncActive() {
+    var pos = window.scrollY + 80, cur = null;
+    for (var i = 0; i < heads.length; i++) {
+      if (heads[i].offsetTop <= pos) cur = heads[i].id;
+    }
+    for (var j = 0; j < links.length; j++) {
+      links[j].classList.toggle('active', links[j].getAttribute('data-target') === cur);
+    }
+  }
+  window.addEventListener('scroll', syncActive, { passive: true });
+  syncActive();
+
+  // ---- 全文搜索：过滤章节 + 目录 ----
+  q.addEventListener('input', function () {
+    var kw = q.value.trim().toLowerCase();
+    var chapters = doc.querySelectorAll('.chapter');
+    var hit = 0;
+    for (var i = 0; i < chapters.length; i++) {
+      var ch = chapters[i];
+      var match = !kw || ch.textContent.toLowerCase().indexOf(kw) >= 0;
+      ch.hidden = !match;
+      if (match) hit++;
+    }
+    for (var j = 0; j < links.length; j++) {
+      var t = links[j].textContent.toLowerCase();
+      links[j].style.display = (!kw || t.indexOf(kw) >= 0) ? '' : 'none';
+    }
+    // 没有命中的时候给出提示，而不是留一片空白让人以为坏了
+    var noHit = document.getElementById('noHit');
+    if (noHit) noHit.hidden = !(kw && hit === 0);
+  });
+
+  // Ctrl+K 聚焦搜索，Esc 清空
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault(); q.focus(); q.select();
+    } else if (e.key === 'Escape' && document.activeElement === q) {
+      q.value = ''; q.dispatchEvent(new Event('input')); q.blur();
+    }
+  });
+
+  // 回到顶部
+  var top = document.getElementById('toTop');
+  window.addEventListener('scroll', function () {
+    top.style.display = window.scrollY > 600 ? 'block' : 'none';
+  }, { passive: true });
+  top.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+})();
+</script>
+</body>
+</html>
