@@ -206,7 +206,8 @@ cd FileRouter/bin/Release/net48 && ./FileRouterE2E.exe             # 必须在�
 > ⚠ `tools/_e2e/App.config` 里的 `System.Runtime.CompilerServices.Unsafe` 绑定重定向**不能删** ——
 > 没有它，SharpCompress 打开 tar / 7z 时会抛 `TypeInitializationException`（详见第二十七节踩坑记录 1）。
 
-当前覆盖 16 个场景 / **140 项断言，全部通过**（结果留档 `tools/e2e_v264.log`）：
+当前共 **38 个场景 / 408 项断言，全部通过**（结果留档 `tools/e2e_v2917.log`）。
+下表是 v2.6.4 时逐条记录的场景；v2.7 之后的场景（S 起，含远程、日历、临时目录、实时触发、连接失败判定等）见 `docs/CHANGELOG.md` 各版「验收」段：
 
 | 场景 | 验的是什么 |
 | --- | --- |

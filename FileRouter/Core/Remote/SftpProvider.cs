@@ -102,6 +102,16 @@ namespace FileRouter.Core.Remote
             }
         }
 
+        /// <summary>
+        /// SSH.NET 的 <c>Connect()</c> 已经做完认证，认证失败在构造函数里就抛成
+        /// <see cref="RemoteAuthException"/> 了；这里只确认会话还在（服务器踢人 / 空闲超时断开）。
+        /// </summary>
+        public void VerifySession()
+        {
+            if (_client == null) throw new IOException("SFTP 会话未建立，未能确认远端是否可访问");
+            if (!_client.IsConnected) throw new IOException("SFTP 会话已断开，未能确认远端是否可访问");
+        }
+
         public bool DirectoryExists(string directory)
         {
             if (string.IsNullOrWhiteSpace(directory)) return false;

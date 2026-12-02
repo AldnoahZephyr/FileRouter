@@ -1705,7 +1705,7 @@ CB_GETCURSEL = 0x0147
 CB_GETLBTEXT = 0x0148
 CB_GETLBTEXTLEN = 0x0149
 
-APP_VERSION = "2.9.16.0"
+APP_VERSION = "2.9.17.0"
 
 # v2.9：【参数设置 / 日历设置 / 远程服务器】从顶级菜单收进【设置(S)】下拉。
 # 页面关键字 → (顶级菜单文字, 下拉项文字, 下拉项助记符)。
@@ -10914,8 +10914,8 @@ def verify_v27_ui(main_hwnd):
 
     check("⑪ 说明类明细走 AddNote（未匹配到文件 / 已过滤 / 源不存在 / 未移动 / 跳过解压）",
           'lines.AddNote(string.Format("已过滤（{0}' in rex
-          and 'lines.AddNote("源文件不存在："' in rex
-          and 'lines.AddNote("源文件夹不存在："' in rex
+          and 'string text = isFolder ? "源文件夹不存在：" : "源文件不存在：";' in rex
+          and "lines.AddNote(text + shownPath);" in rex
           and 'lines.AddNote(string.Format("不是压缩包，跳过解压：{0}"' in rex
           and 'string.Format("未匹配到文件[{0}]（源目录：{1}）' in rex
           and "lines.AddNote(msg);" in rex
@@ -13098,10 +13098,10 @@ def verify_v2915_ui(main_hwnd):
 
     check(u"① 执行器多了一个「源不存在就跳过」的开关（默认关，只有实时触发会打开）",
           u"bool skipWhenSourceMissing = false)" in ex
-          and u"if (skipWhenSourceMissing && !rule.IsRemote && !HasLocalSource(rule, businessDate))" in ex)
+          and u"if (skipWhenSourceMissing && !rule.IsRemote && ShouldSkipMissingLocalSource(rule, businessDate))" in ex)
 
     check(u"② 跳过发生在「开始执行规则」那行日志之前（否则运行日志里还是会多两行）",
-          0 < ex.index(u"if (skipWhenSourceMissing && !rule.IsRemote && !HasLocalSource(rule, businessDate))")
+          0 < ex.index(u"if (skipWhenSourceMissing && !rule.IsRemote && ShouldSkipMissingLocalSource(rule, businessDate))")
           < ex.index(u"LogService.Info(\"【{0}】任务[{1}] 开始执行规则[{2}]，业务日期：{3}\""))
 
     check(u"③ 判据与执行时用的是同一套解析（文件型看文件、文件夹型看目录）",
@@ -13186,6 +13186,80 @@ def verify_v2916_ui(main_hwnd):
           and u"if (!_isFolderRule) return true;" in rt)
 
 
+def verify_v2917_ui(main_hwnd):
+    """v2.9.17：连不上 ≠ 没有文件（连接失败与源不存在必须分开说）。
+
+    现场：远程服务器密码到期后，执行日志写的是「源文件不存在：…」，运维据此去核对上游
+    有没有发文件，方向全错 —— 真实原因是**连登录都没成功**。
+    根因：① SMB 的 LogonUser(NEW_CREDENTIALS) 不校验密码、明文 FTP 的 FtpWebRequest 构造时
+    根本不连，真正的拒绝要到第一次访问才回来，而那一层的 DirectoryExists 把异常吞成了「不存在」；
+    ② 本地规则在网络盘掉线时 File.Exists 也只是 false。
+
+    新口径：先确认连接，再判源；连不上说「连接失败」，连上了没有才说「不存在」。
+    真实行为由 E2E 场景 AL（16 项）验，这里断源码里的判据与顺序。
+    """
+    print("\n---- v2.9.17 连接失败与源不存在分开说 ----")
+
+    irp = read_source("Core/Remote/IRemoteProvider.cs")
+    smb = read_source("Core/Remote/SmbProvider.cs")
+    ftp = read_source("Core/Remote/FtpProvider.cs")
+    ftps = read_source("Core/Remote/FtpsProvider.cs")
+    sftp = read_source("Core/Remote/SftpProvider.cs")
+    rex = read_source("Core/RuleExecutor.cs")
+    probe = read_source("Common/SourceLocationProbe.cs")
+
+    check(u"① 远程接口新增「确认会话」这一步，并写明为什么不能只靠构造函数",
+          u"void VerifySession();" in irp
+          and u"LOGON32_LOGON_NEW_CREDENTIALS" in irp
+          and u"先确认连接，再谈源在不在" in irp)
+
+    check(u"② 四种远程类型都实现了 VerifySession（漏一个就等于那种协议回到老样子）",
+          all(u"public void VerifySession()" in src for src in (smb, ftp, ftps, sftp)))
+
+    check(u"③ 执行链路：Open 之后立刻验会话，之后才列目录 / 判目录存在",
+          u"provider.VerifySession();" in rex
+          and rex.index(u"provider.VerifySession();") < rex.index(u"provider.ListFiles(dir, pattern)")
+          and rex.index(u"provider.VerifySession();") < rex.index(u"provider.DirectoryExists(remotePath)"))
+
+    check(u"④ 远程失败一律说「远程连接失败」，不再用「远程认证失败 / 远程访问失败」两套说法",
+          u'"远程连接失败（认证未通过）："' in rex
+          and u'"远程连接失败（{0}）：{1}"' in rex
+          and "远程认证失败：" not in rex
+          and "远程访问失败（" not in rex)
+
+    check(u"⑤ 连上之后才发现源没有：话里点明「已连接远端」，与连接失败区分开",
+          u'"已连接远端，但源目录不存在："' in rex
+          and u'"已连接远端，但源文件夹不存在："' in rex)
+
+    check(u"⑥ 本地路径：先问「位置还摸得到吗」，摸不到才说连接失败（不是文件不存在）",
+          u"SourceLocationProbe.DescribeUnreachable(shownPath)" in rex
+          and u'"源位置连接失败：{0}（{1}）' in rex
+          and u"stats.Failures++;" in rex)
+
+    check(u"⑦ 位置可达时维持原口径「源文件 / 源文件夹不存在」，且不计失败（不制造噪音）",
+          u'string text = isFolder ? "源文件夹不存在：" : "源文件不存在：";' in rex
+          and u"lines.AddNote(text + shownPath);" in rex)
+
+    check(u"⑧ 探测器的三档判据：盘符未就绪 / 共享根摸不到 / 判不出来一律不下结论",
+          u"if (!drive.IsReady)" in probe
+          and u"root.StartsWith(@\"\\\\\", StringComparison.Ordinal)" in probe
+          and u"// 探测本身出错（路径非法 / 卷被拔掉）→ 不下结论，让调用方按原来的「不存在」口径说" in probe)
+
+    check(u"⑨ FTP：连接失败时 Response 不是 null，只有「服务器回了协议级状态码」才算登录成功",
+          u"FtpStatusCode.Undefined" in ftp
+          and u"ex.Status == WebExceptionStatus.ProtocolError" in ftp
+          and u"WebRequestMethods.Ftp.PrintWorkingDirectory" in ftp)
+
+    check(u"⑩ SMB：LogonUser 不校验密码，靠访问共享时的 Win32 码区分钟「认证失败」与「其它连不上」",
+          u"int code = ex.HResult & 0xFFFF;" in smb
+          and u"case 1326: return \"用户名或密码错误\";" in smb
+          and u"new RemoteAuthException(string.Format(\"SMB 认证失败（{0}）：{1}\"" in smb)
+
+    check(u"⑪ 实时触发：位置不可达时不静默跳过（否则连接问题会被彻底藏起来）",
+          u"ShouldSkipMissingLocalSource" in rex
+          and u"if (skipWhenSourceMissing && !rule.IsRemote && ShouldSkipMissingLocalSource(rule, businessDate))" in rex)
+
+
 def _run_phase(label, fn, *args):
     """执行一个验收阶段；任何异常都记录为失败项，保证后续阶段继续跑。"""
     if ONLY and ONLY not in label.lower():
@@ -13222,6 +13296,9 @@ def main():
 
     print("\n---- 数据库拆分（沿用 v1.5）----")
     _run_phase("数据库拆分", check_database_split)
+
+    # ---- v2.9.17：连接失败与源不存在分开说 ----
+    _run_phase("v2.9.17 连接失败与源不存在", verify_v2917_ui, main_hwnd)
 
     # ---- v2.9.15：实时触发时源不存在就不算一次执行 ----
     _run_phase("v2.9.15 源不存在不触发", verify_v2915_ui, main_hwnd)

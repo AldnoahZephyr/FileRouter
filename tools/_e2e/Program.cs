@@ -120,6 +120,7 @@ namespace FileRouterE2E
                 CaseAI_NoEnvTempDirectory(root);
                 CaseAJ_RealtimeSkipWhenSourceMissing(root);
                 CaseAK_FolderRuleNameFilter(root);
+                CaseAL_ConnectionVsMissing(root);
             }
             catch (Exception ex)
             {

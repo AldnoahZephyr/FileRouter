@@ -5,7 +5,7 @@
 避免手工估数导致文档与验收日志对不上。
 
 用法：
-    python tools/count_checks.py                       # 默认读 tools/acceptance_v2916.log
+    python tools/count_checks.py                       # 默认读 tools/acceptance_v2917.log
     python tools/count_checks.py <日志路径>
 """
 
@@ -15,12 +15,12 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_LOG = os.path.join(HERE, "acceptance_v2916.log")
+DEFAULT_LOG = os.path.join(HERE, "acceptance_v2917.log")
 
 # README 里要引用的阶段关键字。注意 key 之间可能是前缀关系（v2.4 是 v2.4.1 的前缀，
 # v2.5 又是 v2.5.1 的前缀，v2.6 又是 v2.6.1 的前缀），而阶段名形如「v2.4.1 启动探针/…」
 # 同时含两个 key，所以匹配时要跳过「被更长 key 命中」的阶段。
-KEYS = ("v2.9.16", "v2.9.15", "v2.9.14", "v2.9.13", "v2.9.12", "v2.9.11", "v2.9.10", "v2.9.9", "v2.9.8", "v2.9.7", "v2.9.6", "v2.9.5", "v2.9.4", "v2.9.3", "v2.9.2", "v2.9.1", "v2.9", "v2.8", "v2.7", "v1.7b", "v1.8", "v1.9", "v1.9b", "v2.0", "v2.1", "v2.2", "v2.3", "v2.4", "v2.4.1",
+KEYS = ("v2.9.17", "v2.9.16", "v2.9.15", "v2.9.14", "v2.9.13", "v2.9.12", "v2.9.11", "v2.9.10", "v2.9.9", "v2.9.8", "v2.9.7", "v2.9.6", "v2.9.5", "v2.9.4", "v2.9.3", "v2.9.2", "v2.9.1", "v2.9", "v2.8", "v2.7", "v1.7b", "v1.8", "v1.9", "v1.9b", "v2.0", "v2.1", "v2.2", "v2.3", "v2.4", "v2.4.1",
         "v2.6.4", "v2.6.3",
         "v2.6.2", "v2.6.1", "v2.6", "v2.5.4", "v2.5.3", "v2.5.2", "v2.5.1", "v2.5")
 

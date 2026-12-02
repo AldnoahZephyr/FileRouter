@@ -97,6 +97,50 @@ namespace FileRouter.Core.Remote
             }
         }
 
+        /// <summary>
+        /// 确认登录这一步真的过了（v2.9.17）：<see cref="FtpWebRequest"/> 每次请求独立连接，
+        /// 构造函数里什么都没发生，530 要等第一次列目录才回来 —— 而那时的调用点
+        /// （<see cref="DirectoryExists"/>）把所有异常都吞成了「不存在」。
+        ///
+        /// 这里用 <c>PWD</c> 探一次：它最轻，不列目录、不碰文件。
+        /// 服务器只要有回应就说明登录已通过（有的服务器不支持 PWD 会回 500，那也说明已经登上了）；
+        /// 只有 530 与「压根没响应」才算连接失败。
+        /// </summary>
+        public void VerifySession()
+        {
+            string root = Server.BuildFullPath(string.Empty);
+            if (string.IsNullOrWhiteSpace(root)) root = "/";
+
+            FtpWebRequest req = Create(root, WebRequestMethods.Ftp.PrintWorkingDirectory);
+            try
+            {
+                using (FtpWebResponse resp = (FtpWebResponse)req.GetResponse())
+                {
+                    if (resp.StatusCode == FtpStatusCode.NotLoggedIn)
+                    {
+                        throw new RemoteAuthException("FTP 认证失败：用户名或密码错误");
+                    }
+                }
+            }
+            catch (WebException ex)
+            {
+                var ftp = ex.Response as FtpWebResponse;
+
+                // ⚠ 连接失败时 `ex.Response` **不是 null**：FtpWebRequest 会挂一个空壳，
+                //    StatusCode 是 0（Undefined）—— 只看「有没有 Response」会把「没连上」当成「连上了」。
+                //    真正可信的判据只有一个：服务器回了协议级状态码（ProtocolError）且码值非 0。
+                bool serverAnswered = ftp != null
+                    && ftp.StatusCode != FtpStatusCode.Undefined
+                    && ex.Status == WebExceptionStatus.ProtocolError;
+
+                if (!serverAnswered) throw Translate(ex, "确认连接失败");
+                if (ftp.StatusCode == FtpStatusCode.NotLoggedIn) throw Translate(ex, "确认连接失败");
+
+                // 其它状态码（500 不支持 PWD 之类）说明服务器已经认了这次登录
+                FileRouter.Core.Logging.LogService.Debug("FTP PWD 返回 {0}，按「已登录」处理", (int)ftp.StatusCode);
+            }
+        }
+
         public bool DirectoryExists(string directory)
         {
             if (string.IsNullOrWhiteSpace(directory)) return false;
@@ -308,7 +352,10 @@ namespace FileRouter.Core.Remote
         private static string Describe(WebException ex, string action)
         {
             var ftp = ex.Response as FtpWebResponse;
-            if (ftp != null)
+
+            // 连接失败时 FtpWebRequest 会挂一个 StatusCode=0 的空壳响应：
+            // 那种情况没有状态码可讲，直接用异常本身的文字（「无法连接到远程服务器」）。
+            if (ftp != null && ftp.StatusCode != FtpStatusCode.Undefined)
             {
                 string hint = ftp.StatusCode == FtpStatusCode.NotLoggedIn
                     ? "（用户名或密码错误）"

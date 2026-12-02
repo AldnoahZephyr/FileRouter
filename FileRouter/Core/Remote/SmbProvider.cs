@@ -96,6 +96,33 @@ namespace FileRouter.Core.Remote
             }
         }
 
+        /// <summary>
+        /// 把「访问共享失败」的异常翻译成认证失败 / 普通的连接失败（v2.9.17）。
+        ///
+        /// 为什么要看 HResult：<c>LogonUser(NEW_CREDENTIALS)</c> **不校验密码**，
+        /// 密码过期或写错时它照样返回成功，真正的拒绝要到访问共享那一刻才回来 ——
+        /// 形式是一条 <see cref="IOException"/>，Win32 码藏在 HResult 的低 16 位里（1326 之类）。
+        /// 不按码分开，这些就都成了「目录不存在」，日志里于是写着「源文件不存在」。
+        /// </summary>
+        private static Exception TranslateShareError(Exception ex, string shareRoot)
+        {
+            int code = ex.HResult & 0xFFFF;
+
+            if (code == 1326 || code == 1327 || code == 1331 || code == 1385 || code == 1909)
+            {
+                return new RemoteAuthException(string.Format("SMB 认证失败（{0}）：{1}",
+                    DescribeLogonError(code), ex.Message), ex);
+            }
+
+            if (ex is UnauthorizedAccessException)
+            {
+                return new IOException(string.Format(
+                    "已连上服务器，但当前账户没有读取共享 {0} 的权限：{1}", shareRoot, ex.Message), ex);
+            }
+
+            return new IOException(string.Format("无法访问共享 {0}：{1}", shareRoot, ex.Message), ex);
+        }
+
         private void ReleaseToken()
         {
             if (_identity != null) { _identity.Dispose(); _identity = null; }
@@ -127,6 +154,35 @@ namespace FileRouter.Core.Remote
             catch (UnauthorizedAccessException)
             {
                 throw new IOException(string.Format("已连接 {0}，但当前账户没有读取该共享的权限", root));
+            }
+        }
+
+        /// <summary>
+        /// 真的访问一次共享根（v2.9.17）：<c>LogonUser(NEW_CREDENTIALS)</c> 不校验密码，
+        /// 密码过期 / 写错时构造函数照样成功 —— 只有摸一下共享才会被服务器拒绝。
+        /// 这里把拒绝按 Win32 码分成「认证失败」与「其它连接问题」，避免下游一律说成「目录不存在」。
+        /// </summary>
+        public void VerifySession()
+        {
+            if (string.IsNullOrEmpty((Server.RootPath ?? string.Empty).Trim())) return;   // 没配根路径，交给 Test() 提示
+
+            string root = Server.BuildFullPath(string.Empty);
+            try
+            {
+                // 只取第一条：够证明「这次凭据能列共享」，又不把几万条目录项整个读进内存
+                using (IEnumerator<string> e = Directory.EnumerateFileSystemEntries(root).GetEnumerator())
+                {
+                    e.MoveNext();
+                }
+            }
+            catch (DirectoryNotFoundException ex)
+            {
+                // 登录已通过，只是共享名不对 —— 这不是认证问题，但也不是「源文件不存在」
+                throw new IOException(string.Format("已登录，但共享不存在：{0}（请检查根路径）", root), ex);
+            }
+            catch (Exception ex)
+            {
+                throw TranslateShareError(ex, root);
             }
         }
 

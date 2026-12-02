@@ -113,7 +113,7 @@ namespace FileRouter.Core
             // 判据只看**此刻**源还在不在：事件是路径精确匹配进来的，走到这里却没了，
             // 说明它已经被别人消费掉（或上一次执行自己搬走）。
             // 远程规则不在这里判：它的源在远端，要连上去才知道，那个判断已经在 MaterializeRemote 里。
-            if (skipWhenSourceMissing && !rule.IsRemote && !HasLocalSource(rule, businessDate))
+            if (skipWhenSourceMissing && !rule.IsRemote && ShouldSkipMissingLocalSource(rule, businessDate))
             {
                 LogService.Debug("【{0}】任务[{1}] 规则[{2}] 本次触发时源已不存在（{3}），静默跳过，不写执行日志",
                     trigger, taskName, rule.RuleName, PathResolver.ResolveText(rule.SourcePath, businessDate));
@@ -270,6 +270,19 @@ namespace FileRouter.Core
         #region 远程源物化（v2.8）
 
         /// <summary>
+        /// 实时触发时「这次事件跟这条规则无关，直接跳过」（v2.9.15 / v2.9.17）。
+        ///
+        /// 只在「源确实不该在」时跳过。**位置本身连不上**（网络盘掉线、凭据失效）不算无关：
+        /// 那是一个必须让人看见的错误，跳过就等于把它藏了 —— 交给执行链路去报「源位置连接失败」。
+        /// </summary>
+        private static bool ShouldSkipMissingLocalSource(RouteRule rule, DateTime businessDate)
+        {
+            if (HasLocalSource(rule, businessDate)) return false;
+            return SourceLocationProbe.DescribeUnreachable(
+                PathResolver.ResolveText(rule.SourcePath, businessDate)) == null;
+        }
+
+        /// <summary>
         /// 规则此刻是否还有「可处理的源」（v2.9.15，只给实时触发的过滤用）。
         ///
         /// 文件型 → 解析出来的路径里至少有一个真存在；文件夹型 → 至少有一个目录存在。
@@ -416,6 +429,11 @@ namespace FileRouter.Core
             {
                 using (IRemoteProvider provider = RemoteProviderFactory.Open(server))
                 {
+                    // v2.9.17：**先确认连接，再判断源是否存在**。
+                    // SMB 的 LogonUser 不校验密码、FTP 的 FtpWebRequest 根本不连，
+                    // 密码过期 / 写错时下面那些「取不到东西」的分支会一路退化成本地口径
+                    // （「源文件不存在」），把连接问题说成没有数据 —— 现场就是这么被误导的。
+                    provider.VerifySession();
                     RemoteFailureGuard.Reset(server.Id);
 
                     if (rule.RuleType == RuleType.File)
@@ -423,7 +441,23 @@ namespace FileRouter.Core
                         string dir, pattern;
                         RemotePath.Split(remotePath, out dir, out pattern);
 
-                        foreach (RemoteFileInfo f in provider.ListFiles(dir, pattern))
+                        List<RemoteFileInfo> listed = provider.ListFiles(dir, pattern);
+                        if (listed.Count == 0)
+                        {
+                            // 连接已经确认过（上面那一步），这里才轮到判「源到底在不在」：
+                            // 目录都没有 ≠ 目录里有但不匹配，两者给的话必须不一样。
+                            if (!provider.DirectoryExists(dir))
+                            {
+                                stats.Failures++;
+                                lines.AddNote("已连接远端，但源目录不存在：" + dir);
+                                LogService.Warn("规则[{0}] 远程源目录不存在：{1}", rule.RuleName, dir);
+                                return null;
+                            }
+
+                            // 目录在、只是没有匹配的文件：交给调用方记「远程源未匹配到任何文件」
+                        }
+
+                        foreach (RemoteFileInfo f in listed)
                         {
                             string local = Path.Combine(material.TempRoot, f.Name);
                             provider.DownloadFile(f.FullPath, local);
@@ -437,7 +471,8 @@ namespace FileRouter.Core
                     {
                         if (!provider.DirectoryExists(remotePath))
                         {
-                            lines.AddNote("源文件夹不存在：" + remotePath);
+                            stats.Failures++;
+                            lines.AddNote("已连接远端，但源文件夹不存在：" + remotePath);
                             LogService.Warn("规则[{0}] 远程源文件夹不存在：{1}", rule.RuleName, remotePath);
                             return null;
                         }
@@ -463,14 +498,17 @@ namespace FileRouter.Core
             {
                 RemoteFailureGuard.MarkAuthFailure(server.Id, server.Name);
                 stats.Failures++;
-                lines.AddAction("远程认证失败：" + ex.Message);
-                LogService.Warn("规则[{0}] 远程服务器[{1}] 认证失败：{2}", rule.RuleName, server.Name, ex.Message);
+                // v2.9.17：把「连接阶段就失败」和「连上了但源没有」分开说 ——
+                // 以前一律落在「源文件不存在」上，运维会去核对上游有没有发文件，方向全错。
+                lines.AddAction("远程连接失败（认证未通过）：" + ex.Message
+                    + "；请检查账号密码是否已过期或被修改");
+                LogService.Warn("规则[{0}] 远程服务器[{1}] 连接失败（认证）：{2}", rule.RuleName, server.Name, ex.Message);
             }
             catch (Exception ex)
             {
                 stats.Failures++;
-                lines.AddAction(string.Format("远程访问失败（{0}）：{1}", server.DisplayText, ex.Message));
-                LogService.Error(ex, "规则[{0}] 访问远程服务器失败", rule.RuleName);
+                lines.AddAction(string.Format("远程连接失败（{0}）：{1}", server.DisplayText, ex.Message));
+                LogService.Error(ex, "规则[{0}] 连接远程服务器失败", rule.RuleName);
             }
             finally
             {
@@ -549,6 +587,36 @@ namespace FileRouter.Core
 
         #region 文件类型规则
 
+        /// <summary>
+        /// 源取不到时的收口（v2.9.17）：**先判「连不上」，再判「确实没有」**。
+        ///
+        /// 生产把远端共享映射成盘符（`Z:\…\recv`）当本地规则跑，服务器密码到期后
+        /// `File.Exists` 只是返回 false —— 旧代码直接写「源文件不存在：Z:\…」，
+        /// 运维拿着这句话去核对上游发没发文件，方向完全错了。
+        ///
+        /// 现在多问一句「根还摸得到吗」（<see cref="SourceLocationProbe"/>）：
+        ///   · 摸不到 → 「源位置连接失败：…」并计入失败数（这是要人来处理的错，不是空跑）；
+        ///   · 摸得到 → 维持原来的「源文件 / 源文件夹不存在：…」（确实没有，不算失败）。
+        /// </summary>
+        private static void ReportMissingSource(ExecLines lines, RouteRule rule, string shownPath,
+            bool isFolder, ExecStats stats)
+        {
+            string unreachable = SourceLocationProbe.DescribeUnreachable(shownPath);
+            if (unreachable != null)
+            {
+                stats.Failures++;
+                string msg = string.Format("源位置连接失败：{0}（{1}）—— 未能确认源{2}是否存在，本次未执行",
+                    shownPath, unreachable, isFolder ? "文件夹" : "文件");
+                lines.AddAction(msg);
+                LogService.Warn("规则[{0}] {1}", rule.RuleName, msg);
+                return;
+            }
+
+            string text = isFolder ? "源文件夹不存在：" : "源文件不存在：";
+            lines.AddNote(text + shownPath);
+            LogService.Warn("规则[{0}] {1}{2}", rule.RuleName, text, shownPath);
+        }
+
         private void ExecuteFileRule(RouteRule rule, DateTime businessDate, IEnumerable<RouteTarget> targets, ExecLines lines, ExecStats stats)
         {
             List<string> candidates = PathResolver.ResolveFiles(rule.SourcePath, businessDate);
@@ -560,9 +628,8 @@ namespace FileRouter.Core
 
             if (existing.Count == 0)
             {
-                string show = PathResolver.ResolveText(rule.SourcePath, businessDate);
-                lines.AddNote("源文件不存在：" + show);
-                LogService.Warn("规则[{0}] 源文件不存在：{1}", rule.RuleName, show);
+                ReportMissingSource(lines, rule, PathResolver.ResolveText(rule.SourcePath, businessDate),
+                    false, stats);
                 return;
             }
 
@@ -770,9 +837,8 @@ namespace FileRouter.Core
 
             if (existing.Count == 0)
             {
-                string show = PathResolver.ResolveText(rule.SourcePath, businessDate);
-                lines.AddNote("源文件夹不存在：" + show);
-                LogService.Warn("规则[{0}] 源文件夹不存在：{1}", rule.RuleName, show);
+                ReportMissingSource(lines, rule, PathResolver.ResolveText(rule.SourcePath, businessDate),
+                    true, stats);
                 return;
             }
 

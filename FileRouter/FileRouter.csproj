@@ -20,9 +20,9 @@
     <Description>FileRouter 文件路由系统：按自定义路由规则实时/定时监控源文件变化，自动复制、解压、清理并转发到多个下游目录。</Description>
     <Copyright>Copyright © FileRouter 2026</Copyright>
     <!-- 版本号三处保持**统一的四段式**（界面展示由 AppFingerprint.ShortVersion 截到前三段） -->
-    <Version>2.9.16.0</Version>
-    <FileVersion>2.9.16.0</FileVersion>
-    <AssemblyVersion>2.9.16.0</AssemblyVersion>
+    <Version>2.9.17.0</Version>
+    <FileVersion>2.9.17.0</FileVersion>
+    <AssemblyVersion>2.9.17.0</AssemblyVersion>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
     <!-- 便于在未安装 VS 的机器 / CI 上编译 -->

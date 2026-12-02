@@ -185,6 +185,17 @@ namespace FileRouter.Core.Remote
             }
         }
 
+        /// <summary>
+        /// FluentFTP 的 <c>Connect()</c> 把「TCP → TLS → 登录」一口气走完，
+        /// 认证失败在构造函数里就已经抛成 <see cref="RemoteAuthException"/> 了；
+        /// 这里只需确认会话还在（被服务器踢掉、空闲超时断开都会让后续操作报错码而不是「文件不存在」）。
+        /// </summary>
+        public void VerifySession()
+        {
+            if (_client == null) throw new IOException("FTPS 会话未建立，未能确认远端是否可访问");
+            if (!_client.IsConnected) throw new IOException("FTPS 会话已断开，未能确认远端是否可访问");
+        }
+
         public bool DirectoryExists(string directory)
         {
             if (string.IsNullOrWhiteSpace(directory)) return false;

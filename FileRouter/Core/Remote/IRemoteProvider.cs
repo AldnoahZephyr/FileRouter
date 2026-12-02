@@ -58,6 +58,21 @@ namespace FileRouter.Core.Remote
         /// </summary>
         void Test();
 
+        /// <summary>
+        /// 确认这次会话**真的连上了、认证过了**（v2.9.17）：连不上就抛异常，能访问则正常返回。
+        ///
+        /// 为什么要单独一个方法，而不是靠构造函数：
+        ///   · SMB 的 `LogonUser(LOGON32_LOGON_NEW_CREDENTIALS)` **不校验密码**，
+        ///     密码过期或写错时它照样返回成功，真正的拒绝发生在第一次访问共享时；
+        ///   · 明文 FTP 的 `FtpWebRequest` 每次请求独立连接，构造函数里什么都没发生。
+        /// 两者都会让「认证失败」拖到后面才暴露，而后面那些分支一律把「拿不到东西」
+        /// 说成「目录/文件不存在」—— 日志于是把连接问题说成了没有数据。
+        ///
+        /// 调用时机固定为「<see cref="RemoteProviderFactory.Open"/> 之后、任何判断源是否存在之前」：
+        /// 先确认连接，再谈源在不在。
+        /// </summary>
+        void VerifySession();
+
         /// <summary>目录是否存在（不抛异常，权限/认证错误时返回 false）</summary>
         bool DirectoryExists(string directory);
 
